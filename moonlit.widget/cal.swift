@@ -1,4 +1,5 @@
-// Prints today's + tomorrow's events from every calendar in macOS Calendar (EventKit) as JSON.
+// Prints today's + tomorrow's events from every calendar in macOS Calendar (EventKit) as JSON,
+// plus the list of all calendars so the widget can let you pick which ones to show.
 import AppKit
 import EventKit
 import Foundation
@@ -43,9 +44,13 @@ if !cals.isEmpty {
             "end": iso.string(from: e.endDate),
             "allDay": e.isAllDay,
             "calendar": e.calendar.title,
+            "calendarId": e.calendar.calendarIdentifier,
             "color": hex(e.calendar.color),
             "location": e.location ?? "",
         ])
     }
 }
-out(["ok": true, "calendars": cals.count, "events": events])
+let list: [[String: Any]] = cals
+    .sorted { ($0.source.title, $0.title) < ($1.source.title, $1.title) }
+    .map { ["id": $0.calendarIdentifier, "title": $0.title, "source": $0.source.title, "color": hex($0.color)] }
+out(["ok": true, "calendars": cals.count, "calendarList": list, "events": events])

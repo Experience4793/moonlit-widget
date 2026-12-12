@@ -13,12 +13,14 @@ curl -fsSL https://raw.githubusercontent.com/Experience4793/moonlit-widget/main/
 It installs [Übersicht](https://tracesof.net/uebersicht/) (the free app that draws desktop widgets) if it isn't there, asks for your name and city, and puts the card on your desktop. Run the same line again to update; your settings are kept.
 
 - Drag the card anywhere, and it stays there.
+- Click the date or a plan to open Calendar on that day, or the weather to open Weather. The first time, macOS asks whether Übersicht may control Calendar: click **OK**.
+- **✎ choose calendars** under the plans lets you tick which calendars show. It remembers your choice.
 - Click **Allow** when macOS asks about your calendar.
 - To start it with your Mac: Übersicht's menu bar icon → *Launch Übersicht when I log in*.
 
 ## Settings
 
-`~/Library/Application Support/Übersicht/widgets/moonlit.widget/config.env`: name, city (or LAT/LON), and calendars to hide.
+`~/Library/Application Support/Übersicht/widgets/moonlit.widget/config.env`: name and city (or LAT/LON). `SKIP_CALENDARS` there hides calendars completely, even from the picker.
 
 ## Remove
 

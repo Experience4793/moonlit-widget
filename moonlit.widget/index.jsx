@@ -1,6 +1,10 @@
 // moonlit – a little gothic "today" card for the Übersicht desktop.
 // Black and white, crayon-doodle friends, lace edges, stars and moons.
 // Data (calendar + weather) comes from run.sh next to this file. Settings: config.env.
+// Click the date or a plan to open Calendar on that day, the weather to open Weather.
+// "choose calendars" under the plans picks which calendars show (saved in the widget, survives restarts).
+
+import { run } from "uebersicht";
 
 export const refreshFrequency = 5 * 60 * 1000; // every 5 minutes (weather is cached 15 min)
 
@@ -45,6 +49,10 @@ const STYLE = `
 .mw-twinkle { animation: mw-twinkle 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .mw-friend { animation: mw-bob 3.6s ease-in-out infinite; }
 .mw-friend.float { animation: mw-float 4.4s ease-in-out infinite; }
+.mw-click { cursor: pointer; border-radius: 8px; transition: background .15s; }
+.mw-click:hover { background: var(--tint); }
+.mw-link { cursor: pointer; }
+.mw-link:hover { color: var(--ink) !important; text-decoration: underline; text-underline-offset: 3px; }
 `;
 
 /* ---------- drag to move ----------
@@ -324,7 +332,7 @@ const Weather = ({ wx, place }) => {
   const [label, glyph] = WX(c.weather_code, c.is_day);
   const [tLabel] = WX(d.weather_code[1]);
   return (
-    <div>
+    <div className="mw-click" onClick={openWeather} title="open Weather" style={{ margin: "-4px -8px", padding: "4px 8px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <span style={{ fontSize: 42, fontWeight: 700, lineHeight: 0.9, whiteSpace: "nowrap" }}>{deg(c.temperature_2m)}</span>
         <div style={{ flex: 1, lineHeight: 1.15 }}>
@@ -345,16 +353,17 @@ const Weather = ({ wx, place }) => {
 };
 
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-const Plans = ({ cal, now }) => {
+const Plans = ({ cal, now, hidden, dispatch }) => {
   if (!cal || !cal.ok) return <div style={{ color: "var(--mute)", fontSize: 16 }}>let Übersicht see your calendar to show plans here</div>;
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const ev = cal.events || [];
+  const ev = (cal.events || []).filter((e) => !hidden.includes(e.calendarId));
   const today = ev.filter((e) => sameDay(new Date(e.start), now) || (e.allDay && new Date(e.start) <= now && new Date(e.end) > now));
   const next = ev.filter((e) => sameDay(new Date(e.start), tomorrow));
   const Row = ({ e }) => {
     const past = !e.allDay && new Date(e.end) < now, live = !e.allDay && new Date(e.start) <= now && !past;
     return (
-      <div style={{ display: "flex", gap: 10, fontSize: 17, lineHeight: 1.3, opacity: past ? 0.42 : 1, textDecoration: past ? "line-through" : "none" }}>
+      <div className="mw-click" onClick={() => openDay(new Date(e.start))} title={`open in Calendar · ${e.calendar}`}
+        style={{ display: "flex", gap: 10, fontSize: 17, lineHeight: 1.3, margin: "0 -8px", padding: "1px 8px", opacity: past ? 0.42 : 1, textDecoration: past ? "line-through" : "none" }}>
         <span style={{ width: 46, flexShrink: 0, color: "var(--mute)" }}>{e.allDay ? "all day" : hm(e.start)}</span>
         <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{live ? "☾ " : ""}{clip(e.title, 34)}</span>
       </div>
@@ -366,13 +375,76 @@ const Plans = ({ cal, now }) => {
         : <div style={{ fontSize: 17, color: "var(--soft)" }}>nothing planned. a perfect day to do nothing ☾</div>}
       {today.length > 6 && <div style={{ fontSize: 15, color: "var(--mute)" }}>+ {today.length - 6} more</div>}
       {next.length > 0 && (
-        <div style={{ fontSize: 15, color: "var(--mute)", marginTop: 6 }}>
+        <div className="mw-link" onClick={() => openDay(tomorrow)} style={{ fontSize: 15, color: "var(--mute)", marginTop: 6 }}>
           tomorrow: {next[0].allDay ? "" : hm(next[0].start) + " "}{clip(next[0].title, 26)}{next.length > 1 ? ` +${next.length - 1}` : ""}
         </div>
       )}
+      <div style={{ textAlign: "right", marginTop: 6 }}>
+        <span className="mw-link" onClick={() => dispatch({ type: "PICK", on: true })} style={{ fontSize: 14, color: "var(--mute)" }}>
+          ✎ choose calendars{hidden.length ? ` (${hidden.length} hidden)` : ""}
+        </span>
+      </div>
     </div>
   );
 };
+
+/* ---------- calendar picker ---------- */
+const Check = ({ on }) => (
+  <span style={{ width: 14, height: 14, flexShrink: 0, borderRadius: 4, border: "1.5px solid var(--ink)", background: on ? "var(--ink)" : "transparent",
+    color: "var(--paper)", fontSize: 11, lineHeight: "12px", textAlign: "center", fontWeight: 700 }}>{on ? "✓" : ""}</span>
+);
+const Picker = ({ cal, hidden, dispatch }) => {
+  const list = (cal && cal.calendarList) || [];
+  const sources = [...new Set(list.map((c) => c.source))];
+  return (
+    <div>
+      {!list.length && <div style={{ fontSize: 16, color: "var(--mute)" }}>no calendars found yet</div>}
+      {sources.map((src) => (
+        <div key={src} style={{ marginBottom: 6 }}>
+          {sources.length > 1 && <div style={{ fontSize: 14, color: "var(--mute)", margin: "2px 0" }}>{src}</div>}
+          {list.filter((c) => c.source === src).map((c) => {
+            const on = !hidden.includes(c.id);
+            return (
+              <div key={c.id} className="mw-click" onClick={() => dispatch({ type: "TOGGLE_CAL", id: c.id })}
+                style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 17, lineHeight: 1.35, margin: "0 -8px", padding: "1px 8px", opacity: on ? 1 : 0.5 }}>
+                <Check on={on} />
+                <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.title}</span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      <div style={{ textAlign: "right", marginTop: 4 }}>
+        <span className="mw-link" onClick={() => dispatch({ type: "PICK", on: false })} style={{ fontSize: 15, color: "var(--soft)" }}>done ✦</span>
+      </div>
+    </div>
+  );
+};
+
+/* ---------- state: command output + picker + hidden calendars (kept in localStorage) ---------- */
+const HIDDEN_KEY = "moonlit:hidden-calendars";
+const loadHidden = () => { try { const h = JSON.parse(localStorage.getItem(HIDDEN_KEY)); return Array.isArray(h) ? h : []; } catch (e) { return []; } };
+export const initialState = { output: "", picking: false, hidden: loadHidden() };
+export const updateState = (event, prev) => {
+  if (event.type === "UB/COMMAND_RAN") return { ...prev, output: event.output, error: event.error };
+  if (event.type === "PICK") return { ...prev, picking: event.on };
+  if (event.type === "TOGGLE_CAL") {
+    const hidden = prev.hidden.includes(event.id) ? prev.hidden.filter((x) => x !== event.id) : [...prev.hidden, event.id];
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden)); } catch (e) {}
+    return { ...prev, hidden };
+  }
+  return prev;
+};
+
+/* ---------- opening apps ---------- */
+// Calendar in day view on the given date (asks once for permission to control Calendar); plain Calendar if that fails.
+const openDay = (d) => {
+  const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+  run(`osascript -e 'tell application "Calendar"' -e 'activate' -e 'set d to current date' -e 'set day of d to 1' ` +
+      `-e 'set year of d to ${y}' -e 'set month of d to ${m}' -e 'set day of d to ${day}' ` +
+      `-e 'switch view to day view' -e 'view calendar at d' -e 'end tell' >/dev/null 2>&1 || open -a Calendar`);
+};
+const openWeather = () => run(`open -b com.apple.weather 2>/dev/null || open -a Weather 2>/dev/null || open "https://www.yr.no"`);
 
 /* ---------- card ---------- */
 const card = {
@@ -384,7 +456,7 @@ const card = {
   boxShadow: "inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--line), 0 10px 30px rgba(0,0,0,0.18)",
 };
 
-export const render = ({ output, error }) => {
+export const render = ({ output, error, picking, hidden = [] }, dispatch) => {
   let data = {};
   try { data = JSON.parse(output || "{}"); } catch (e) {}
   const now = new Date();
@@ -400,11 +472,13 @@ export const render = ({ output, error }) => {
       <Lace />
       <div style={{ position: "relative", padding: "6px 22px 0" }}>
         <div style={{ textAlign: "center", fontSize: 16, color: "var(--soft)" }}>☾ {hello} ☽</div>
-        <div style={{ textAlign: "center", fontFamily: "'Moonlit Gothic', 'Old English Text MT', serif", fontSize: 44, lineHeight: 1.05, margin: "2px 0 0" }}>
-          {now.toLocaleDateString("en-GB", { weekday: "long" })}
+        <div className="mw-click" onClick={() => openDay(now)} title="open Calendar" style={{ margin: "2px 30px 0", padding: "0 0 2px" }}>
+          <div style={{ textAlign: "center", fontFamily: "'Moonlit Gothic', 'Old English Text MT', serif", fontSize: 44, lineHeight: 1.05 }}>
+            {now.toLocaleDateString("en-GB", { weekday: "long" })}
+          </div>
         </div>
         <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 8, fontSize: 17, color: "var(--soft)" }}>
-          <span>{now.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}</span>
+          <span className="mw-link" onClick={() => openDay(now)}>{now.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}</span>
           <span style={{ color: "var(--mute)" }}>·</span>
           <Moon p={p} r={8} />
           <span>{phaseName(p)}</span>
@@ -417,8 +491,9 @@ export const render = ({ output, error }) => {
       <div style={{ position: "relative", padding: "4px 22px 16px" }}>
         <Divider>sky</Divider>
         <Weather wx={data.wx} place={data.place} />
-        <Divider>today</Divider>
-        <Plans cal={data.cal} now={now} />
+        <Divider>{picking ? "calendars" : "today"}</Divider>
+        {picking ? <Picker cal={data.cal} hidden={hidden} dispatch={dispatch} />
+          : <Plans cal={data.cal} now={now} hidden={hidden} dispatch={dispatch} />}
         <div style={{ textAlign: "center", marginTop: 16, fontSize: 17, color: "var(--soft)" }}>
           <span style={{ color: "var(--mute)" }}>✧ </span>{LINES[doy % LINES.length]}<span style={{ color: "var(--mute)" }}> ✧</span>
         </div>
