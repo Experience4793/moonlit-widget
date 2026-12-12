@@ -13,7 +13,7 @@ DEST="$WIDGETS/moonlit.widget"
 say() { printf '\033[1m☾\033[0m %s\n' "$*"; }
 ask() { # ask "question" default -> answer (reads the keyboard even when piped from curl)
   local a=""
-  if [ -r /dev/tty ]; then printf '  %s ' "$1" > /dev/tty; read -r a < /dev/tty || true; fi
+  if { : < /dev/tty; } 2>/dev/null; then printf '  %s ' "$1" > /dev/tty; read -r a < /dev/tty || true; fi
   printf %s "${a:-$2}"
 }
 
