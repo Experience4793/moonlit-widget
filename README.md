@@ -2,6 +2,12 @@
 
 A little gothic "today" card for the macOS desktop: the date, the moon phase, the weather and today's calendar, with four crayon-doodle friends, lace edges, and stars and moons in the background. Black and white, and it follows light/dark mode.
 
+<p align="center">
+  <img src="screenshots/dark.png" width="380" alt="moonlit in dark mode: date in blackletter, moon phase, four doodle characters, weather and today's plans">
+  <img src="screenshots/light.png" width="380" alt="moonlit in light mode">
+</p>
+<p align="center"><sub>dark and light mode (sample plans)</sub></p>
+
 ## Install
 
 Paste this into Terminal:
